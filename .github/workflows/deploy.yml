@@ -21,7 +21,7 @@ jobs:
     steps:
       - name: Skip when the deploy key is not set up yet
         if: env.HAS_DEPLOY_KEY != 'true'
-        run: echo "::notice::VPS_SSH_KEY secret is not set; deploy skipped. Deploy by hand on the VPS until a repo admin adds VPS_HOST, VPS_USER and VPS_SSH_KEY."
+        run: echo "::notice::VPS_SSH_KEY secret is not set; deploy skipped. The VPS auto-deploys main itself within 2 minutes (scripts/blog-autodeploy.sh, harnie cron)."
 
       - name: Deploy blog to VPS
         if: env.HAS_DEPLOY_KEY == 'true'
