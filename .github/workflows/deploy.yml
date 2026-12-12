@@ -15,9 +15,16 @@ jobs:
   deploy-production:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      HAS_DEPLOY_KEY: ${{ secrets.VPS_SSH_KEY != '' }}
 
     steps:
+      - name: Skip when the deploy key is not set up yet
+        if: env.HAS_DEPLOY_KEY != 'true'
+        run: echo "::notice::VPS_SSH_KEY secret is not set; deploy skipped. Deploy by hand on the VPS until a repo admin adds VPS_HOST, VPS_USER and VPS_SSH_KEY."
+
       - name: Deploy blog to VPS
+        if: env.HAS_DEPLOY_KEY == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.VPS_HOST }}
