@@ -1,0 +1,63 @@
+name: Deploy Chaindustry Blog
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-blog
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy blog to VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -euo pipefail
+
+            if [ "$(whoami)" != "harnie" ]; then
+              echo "Deploy must run as the harnie user. Set GitHub secret VPS_USER=harnie."
+              exit 1
+            fi
+
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+            export PATH="$HOME/.nvm/versions/node/v22.22.3/bin:$PATH"
+
+            cd /home/harnie/apps/chainblog
+            # Hard-sync to origin/main so local drift from earlier runs never
+            # blocks a deploy. Runtime config lives in .env.production.local,
+            # which is untracked and survives the reset.
+            git fetch origin main
+            git reset --hard origin/main
+            npm ci
+            npm run build
+
+            pm2 restart chaindustry-blog --update-env || pm2 start ecosystem.config.js
+            pm2 save
+
+            for i in {1..20}; do
+              if curl -fsS http://127.0.0.1:3100/robots.txt > /dev/null; then
+                echo "Blog health check passed"
+                exit 0
+              fi
+
+              echo "Waiting for the blog to start... attempt $i/20"
+              sleep 3
+            done
+
+            pm2 logs chaindustry-blog --lines 80 --nostream
+            exit 1

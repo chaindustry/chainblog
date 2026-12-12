@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens (RGB channels so Tailwind alpha modifiers work). */
+@layer base {
+  :root {
+    --c-bg: 255 255 255;
+    --c-subtle: 248 246 252;
+    --c-surface: 255 255 255;
+    --c-line: 233 229 240;
+    --c-ink: 25 23 28;
+    --c-muted: 68 63 75;
+    --c-soft: 104 96 116;
+    --c-brand: 104 16 242;
+    --c-brand-strong: 84 10 199;
+    --c-brand-tint: 244 238 254;
+    --c-accent: 222 53 97;
+    --header-h: 64px;
+    color-scheme: light;
+  }
+  .dark {
+    --c-bg: 11 7 22;
+    --c-subtle: 18 12 32;
+    --c-surface: 22 16 37;
+    --c-line: 44 36 60;
+    --c-ink: 243 241 247;
+    --c-muted: 205 200 214;
+    --c-soft: 169 163 179;
+    --c-brand: 187 153 251;
+    --c-brand-strong: 205 180 252;
+    --c-brand-tint: 34 22 60;
+    --c-accent: 248 129 160;
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-bg font-sans text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: rgb(var(--c-brand) / 0.22);
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-brand));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  [id] {
+    scroll-margin-top: calc(var(--header-h) + 1.5rem);
+  }
+}
+
+@layer components {
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-white;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-full bg-brand-tint px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-brand-strong transition-colors hover:bg-brand hover:text-white dark:text-brand;
+  }
+  .dark .chip:hover {
+    @apply text-primary-100;
+  }
+  .btn {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors;
+  }
+  .btn-primary {
+    @apply btn bg-brand text-white hover:bg-brand-strong;
+  }
+  .dark .btn-primary {
+    @apply text-primary-100;
+  }
+  .btn-ghost {
+    @apply btn border border-line text-ink hover:border-brand/50 hover:text-brand;
+  }
+  .card-link::after {
+    /* Makes the whole card clickable from its title link. */
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Article body. */
+  .article {
+    @apply prose prose-blog max-w-prose text-[1.125rem] leading-[1.75] md:text-[1.1875rem];
+  }
+  .article :where(h2):not(:where(.not-prose, .not-prose *)) {
+    @apply mt-12 text-[1.6rem] font-bold leading-tight tracking-tight md:text-[1.85rem];
+  }
+  .article :where(h3):not(:where(.not-prose, .not-prose *)) {
+    @apply mt-9 text-[1.25rem] font-semibold leading-snug tracking-tight md:text-[1.35rem];
+  }
+  .article :where(a):not(:where(.not-prose, .not-prose *)) {
+    @apply font-medium underline decoration-brand/40 decoration-[0.08em] underline-offset-[3px] transition-colors hover:decoration-brand;
+  }
+  .article :where(blockquote):not(:where(.not-prose, .not-prose *)) {
+    @apply rounded-r-xl border-l-4 bg-subtle py-1 pr-4 font-normal not-italic;
+  }
+  .article :where(blockquote p)::before,
+  .article :where(blockquote p)::after {
+    content: none;
+  }
+  .article :where(img):not(:where(.not-prose, .not-prose *)) {
+    @apply rounded-xl;
+  }
+  .article :where(figure):not(:where(.not-prose, .not-prose *)) {
+    @apply my-9;
+  }
+  .article :where(figcaption):not(:where(.not-prose, .not-prose *)) {
+    @apply text-center text-sm;
+  }
+  .article :where(code):not(:where(pre code)):not(:where(.not-prose, .not-prose *)) {
+    @apply rounded bg-subtle px-1.5 py-0.5 text-[0.9em] font-medium before:content-none after:content-none;
+  }
+  .article .table-wrap {
+    @apply my-8 overflow-x-auto rounded-xl border border-line;
+  }
+  .article .table-wrap table {
+    @apply my-0 min-w-[560px] text-[0.95rem];
+  }
+  .article .table-wrap th {
+    @apply bg-subtle px-4 py-3 text-left;
+  }
+  .article .table-wrap td {
+    @apply px-4 py-3;
+  }
+  .article .not-prose {
+    @apply text-base leading-normal;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}
