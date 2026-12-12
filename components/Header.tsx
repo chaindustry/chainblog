@@ -7,7 +7,10 @@ import { SearchForm } from "./SearchForm";
 import { ThemeToggle } from "./ThemeToggle";
 
 export async function Header() {
-  const categories = (await getCategories()).slice(0, 6);
+  const all = await getCategories();
+  // The desktop bar fits about four names; show the biggest topics there.
+  // The mobile menu (and the home page chips) list every category.
+  const categories = [...all].sort((a, b) => (b.postCount ?? 0) - (a.postCount ?? 0)).slice(0, 4);
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/85 backdrop-blur-md supports-[backdrop-filter]:bg-bg/75">
@@ -68,7 +71,7 @@ export async function Header() {
                       Latest articles
                     </Link>
                   </li>
-                  {categories.map((c) => (
+                  {all.map((c) => (
                     <li key={c.slug}>
                       <Link href={categoryPath(c.slug)} className="block py-3.5 text-base font-medium text-ink">
                         {c.name}
