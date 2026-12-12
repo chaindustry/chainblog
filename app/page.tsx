@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBox } from "@/components/CtaBox";
 import { JsonLd } from "@/components/JsonLd";
+import { Pagination } from "@/components/Pagination";
 import { EmptyState, FeaturedPost, PostCard, PostGrid } from "@/components/PostCard";
 import { ArrowRightIcon } from "@/components/icons";
 import { getCategories, getPosts, getSettings } from "@/lib/api";
 import { collectionLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/metadata";
-import { DEFAULT_DESCRIPTION, SITE_NAME, categoryPath } from "@/lib/site";
+import { DEFAULT_DESCRIPTION, PAGE_SIZE, SITE_NAME, categoryPath, postsPath } from "@/lib/site";
 
 export const revalidate = 300;
 
@@ -26,12 +27,14 @@ export default async function HomePage() {
   const [settings, featuredRes, latestRes, categories] = await Promise.all([
     getSettings(),
     getPosts({ featured: true, limit: 1 }),
-    getPosts({ limit: 7 }),
+    getPosts({ limit: PAGE_SIZE }),
     getCategories(),
   ]);
 
   const featured = featuredRes.items[0] ?? latestRes.items[0];
-  const latest = latestRes.items.filter((p) => p.slug !== featured?.slug).slice(0, 6);
+  // The home page doubles as page 1 of /posts (same 12 newest posts), so the
+  // pager below leads straight on to /posts/page/2 without skipping any.
+  const latest = latestRes.items.filter((p) => p.slug !== featured?.slug);
   const shownSlugs = new Set([featured?.slug, ...latest.map((p) => p.slug)]);
 
   const rowCategories = categories.filter((c) => c.postCount > 0).slice(0, 4);
@@ -103,6 +106,14 @@ export default async function HomePage() {
               </Link>
             </div>
             <PostGrid posts={latest} />
+            {latestRes.pages > 1 ? (
+              <div className="mt-14 border-t border-line pt-8 text-center">
+                <p className="text-sm text-muted">
+                  Showing the newest {latestRes.items.length} of {latestRes.total} articles. Browse older ones:
+                </p>
+                <Pagination page={1} pages={latestRes.pages} href={(n) => (n === 1 ? "/" : postsPath(n))} className="mt-5" />
+              </div>
+            ) : null}
           </section>
         ) : null}
 
