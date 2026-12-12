@@ -2,6 +2,9 @@ import type { Config } from "tailwindcss";
 import typography from "@tailwindcss/typography";
 
 const v = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+// Tokens that turn into see-through "glass" in dark mode, so the page gradient
+// shows through (globals.css sets --a-<name> there; it is 1 in light mode).
+const glass = (name: string) => `rgb(var(--c-${name}) / calc(<alpha-value> * var(--a-${name}, 1)))`;
 
 export default {
   darkMode: "class",
@@ -15,15 +18,15 @@ export default {
       colors: {
         // Semantic tokens; values switch between light and dark in globals.css.
         bg: v("bg"),
-        subtle: v("subtle"),
-        surface: v("surface"),
-        line: v("line"),
+        subtle: glass("subtle"),
+        surface: glass("surface"),
+        line: glass("line"),
         ink: v("ink"),
         muted: v("muted"),
         soft: v("soft"),
         brand: v("brand"),
         "brand-strong": v("brand-strong"),
-        "brand-tint": v("brand-tint"),
+        "brand-tint": glass("brand-tint"),
         accent: v("accent"),
         // Chaindustry palette (chainappclient-v2.0 tailwind config).
         primary: {

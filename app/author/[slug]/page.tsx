@@ -47,7 +47,7 @@ export default async function AuthorPage({ params }: Props) {
 
   return (
     <>
-      <section className="border-b border-line/70 bg-gradient-to-b from-brand-tint/60 to-bg">
+      <section className="border-b border-line/70 bg-gradient-to-b from-brand-tint/60 to-bg dark:to-transparent">
         <div className="container pb-12 pt-8 md:pt-10">
           <Breadcrumbs items={crumbs} />
           <div className="mt-8 flex flex-col gap-6 sm:flex-row sm:items-start">

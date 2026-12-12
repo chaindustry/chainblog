@@ -44,7 +44,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <section className="border-b border-line/70 bg-gradient-to-b from-brand-tint/70 to-bg">
+      <section className="border-b border-line/70 bg-gradient-to-b from-brand-tint/70 to-bg dark:to-transparent">
         <div className="container pb-12 pt-10 md:pb-16 md:pt-14">
           <div className="max-w-3xl">
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">{settings.siteTitle || SITE_NAME}</p>

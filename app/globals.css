@@ -19,17 +19,24 @@
     --header-h: 64px;
     color-scheme: light;
   }
+  /* Dark mode uses the Chaindustry app / landing page background: the
+     bg-custom-gradient of chainappclient-v2.0 (#0a0118 night, #230552 purple
+     glow, #5f1635 wine glow). Panels are white glass over it, like the app. */
   .dark {
-    --c-bg: 11 7 22;
-    --c-subtle: 18 12 32;
-    --c-surface: 22 16 37;
-    --c-line: 44 36 60;
+    --c-bg: 10 1 24;
+    --c-subtle: 255 255 255;
+    --a-subtle: 0.045;
+    --c-surface: 255 255 255;
+    --a-surface: 0.06;
+    --c-line: 255 255 255;
+    --a-line: 0.12;
     --c-ink: 243 241 247;
     --c-muted: 205 200 214;
     --c-soft: 169 163 179;
     --c-brand: 187 153 251;
     --c-brand-strong: 205 180 252;
-    --c-brand-tint: 34 22 60;
+    --c-brand-tint: 136 66 245;
+    --a-brand-tint: 0.2;
     --c-accent: 248 129 160;
     color-scheme: dark;
   }
@@ -41,6 +48,22 @@
   body {
     @apply bg-bg font-sans text-ink antialiased;
     font-feature-settings: "cv11", "ss01";
+  }
+  html.dark {
+    background-color: #0a0118;
+  }
+  .dark body {
+    background-color: transparent;
+  }
+  /* A fixed layer (not background-attachment: fixed, which iOS Safari ignores)
+     so the gradient stays put while the page scrolls, as in the app. */
+  .dark body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(135.31deg, #0a0118 -4.25%, #230552 11.64%, #0a0118 41.11%, #0a0118 58.34%, #5f1635 122.16%), #0a0118;
   }
   ::selection {
     background: rgb(var(--c-brand) / 0.22);

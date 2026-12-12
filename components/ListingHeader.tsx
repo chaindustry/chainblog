@@ -15,7 +15,7 @@ export function ListingHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="border-b border-line/70 bg-gradient-to-b from-brand-tint/60 to-bg">
+    <section className="border-b border-line/70 bg-gradient-to-b from-brand-tint/60 to-bg dark:to-transparent">
       <div className="container pb-10 pt-8 md:pb-14 md:pt-10">
         <Breadcrumbs items={crumbs} />
         {kicker ? <p className="mt-6 text-sm font-semibold uppercase tracking-[0.16em] text-brand">{kicker}</p> : null}
