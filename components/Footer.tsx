@@ -3,14 +3,15 @@ import { getCategories } from "@/lib/api";
 import { APP_URL, MAIN_SITE_URL, categoryPath } from "@/lib/site";
 import type { BlogSettings } from "@/lib/types";
 import { Logo } from "./Logo";
-import { DiscordIcon, InstagramIcon, LinkedInIcon, TelegramIcon, TikTokIcon, XIcon, YouTubeIcon } from "./icons";
+import { DiscordIcon, FacebookIcon, InstagramIcon, LinkedInIcon, TelegramIcon, TikTokIcon, XIcon, YouTubeIcon } from "./icons";
 
 const SOCIAL = [
   { key: "x", label: "X (Twitter)", Icon: XIcon },
   { key: "telegram", label: "Telegram", Icon: TelegramIcon },
   { key: "discord", label: "Discord", Icon: DiscordIcon },
-  { key: "linkedin", label: "LinkedIn", Icon: LinkedInIcon },
   { key: "youtube", label: "YouTube", Icon: YouTubeIcon },
+  { key: "linkedin", label: "LinkedIn", Icon: LinkedInIcon },
+  { key: "facebook", label: "Facebook", Icon: FacebookIcon },
   { key: "instagram", label: "Instagram", Icon: InstagramIcon },
   { key: "tiktok", label: "TikTok", Icon: TikTokIcon },
 ] as const;

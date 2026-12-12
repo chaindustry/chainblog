@@ -143,6 +143,7 @@ export type BlogSettings = {
     telegram?: string;
     discord?: string;
     linkedin?: string;
+    facebook?: string;
     youtube?: string;
     instagram?: string;
     tiktok?: string;

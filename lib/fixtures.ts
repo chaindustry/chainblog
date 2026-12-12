@@ -313,8 +313,8 @@ const settings: BlogSettings = {
   verification: {},
   social: {
     x: "https://x.com/ChainDustry",
-    telegram: "https://t.me/chaindustrynetwork",
-    discord: "https://discord.gg/v4bw6fHPeP",
+    telegram: "https://t.me/chaindustry",
+    discord: "https://discord.gg/Uh6pwQUTjH",
     youtube: "https://www.youtube.com/@chaindustry",
   },
   comments: { enabled: true, requireApproval: true },

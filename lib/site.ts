@@ -22,8 +22,13 @@ export const DEFAULT_SETTINGS: BlogSettings = {
   verification: {},
   social: {
     x: "https://x.com/ChainDustry",
-    telegram: "https://t.me/chaindustrynetwork",
-    discord: "https://discord.gg/v4bw6fHPeP",
+    telegram: "https://t.me/chaindustry",
+    discord: "https://discord.gg/Uh6pwQUTjH",
+    youtube: "https://www.youtube.com/c/ChainDustry",
+    linkedin: "https://www.linkedin.com/company/ChainDustry",
+    facebook: "https://facebook.com/ChainDustry",
+    instagram: "https://instagram.com/ChainDustry",
+    tiktok: "https://www.tiktok.com/@chaindustry",
   },
   comments: { enabled: true, requireApproval: true },
   cta: {
