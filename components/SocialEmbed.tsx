@@ -585,13 +585,21 @@ function mountFacebook(embed: EmbedMeta) {
     // the frame appearing is the real signal, so only wait a moment on it.
     await Promise.race([
       new Promise<void>((resolve) => xfbml.parse(box, () => resolve())),
-      new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+      new Promise<void>((resolve) => setTimeout(resolve, 2000)),
     ]);
-    // A private or removed post renders as an empty frame.
-    const frame = await waitFor(() => {
+    // The SDK sometimes skips a box when a second post on the page asks
+    // (seen on the live feed: a later parse of the same box works at once),
+    // so ask again while nothing has been drawn. A private or removed post
+    // renders as an empty frame.
+    const drawn = () => {
       const f = box.querySelector("iframe");
       return f && f.offsetHeight > 40 ? f : null;
-    }, 6000);
+    };
+    let frame = await waitFor(drawn, 3000);
+    for (let tries = 0; !frame && tries < 2 && !isCancelled(); tries++) {
+      if (!box.querySelector("iframe")) xfbml.parse(box);
+      frame = await waitFor(drawn, 3500);
+    }
     return !!frame;
   };
 }
