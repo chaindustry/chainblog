@@ -82,48 +82,111 @@ function isDark(): boolean {
   return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 }
 
-function loadScript(src: string, id: string): Promise<void> {
-  return new Promise((resolve) => {
-    if (document.getElementById(id)) return resolve();
+// One load per script for the whole page; every embed waits on the same
+// promise, so a second embed never sees the tag before the code has run.
+const scriptLoads = new Map<string, Promise<void>>();
+
+function loadScript(src: string, id: string, ready: () => boolean): Promise<void> {
+  const known = scriptLoads.get(id);
+  if (known) return known;
+  const p = new Promise<void>((resolve) => {
+    if (ready()) return resolve();
+    if (document.getElementById(id)) {
+      // Added by something else and maybe still loading.
+      const started = Date.now();
+      const poll = setInterval(() => {
+        if (ready() || Date.now() - started > EMBED_TIMEOUT_MS) {
+          clearInterval(poll);
+          resolve();
+        }
+      }, 150);
+      return;
+    }
     const s = document.createElement("script");
     s.src = src;
     s.id = id;
     s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => resolve();
+    s.onerror = () => {
+      scriptLoads.delete(id);
+      s.remove();
+      resolve();
+    };
     document.body.appendChild(s);
   });
+  scriptLoads.set(id, p);
+  return p;
+}
+
+type FacebookSdk = { init?: (o: Record<string, unknown>) => void; XFBML?: { parse: (el?: Element, cb?: () => void) => void } };
+type InstagramSdk = { Embeds?: { process: () => void } };
+type Twttr = {
+  widgets?: { createTweet?: (id: string, el: HTMLElement, opts: Record<string, unknown>) => Promise<HTMLElement | undefined> };
+};
+type EmbedGlobals = { FB?: FacebookSdk; instgrm?: InstagramSdk; twttr?: Twttr };
+const globals = () => window as unknown as EmbedGlobals;
+
+let facebookReady: Promise<FacebookSdk | undefined> | null = null;
+
+function loadFacebookSdk(): Promise<FacebookSdk | undefined> {
+  if (!facebookReady) {
+    if (!document.getElementById("fb-root")) {
+      const root = document.createElement("div");
+      root.id = "fb-root";
+      document.body.prepend(root);
+    }
+    facebookReady = loadScript("https://connect.facebook.net/en_US/sdk.js", "facebook-jssdk", () => !!globals().FB?.XFBML).then(() => {
+      const fb = globals().FB;
+      if (!fb?.XFBML) {
+        facebookReady = null;
+        return undefined;
+      }
+      // Social plugins need no app id; xfbml stays off so only our boxes are parsed.
+      fb.init?.({ version: "v23.0", xfbml: false });
+      return fb;
+    });
+  }
+  return facebookReady;
 }
 
 const isVideoLink = (e: EmbedMeta) =>
   e.kind ? e.kind === "video" : /\/videos\/|\/reel\/|\/watch|fb\.watch|\/share\/[vr]\//.test(e.originalUrl);
 
-/** Each platform's official embed player, or null when the link cannot be played here. */
-function frameFor(e: EmbedMeta): { src: string; height: number; maxWidth?: number } | null {
+const isFacebookVertical = (e: EmbedMeta) => /\/reel\/|\/share\/r\//.test(e.originalUrl);
+const isYoutubeShort = (e: EmbedMeta) => /\/shorts\//.test(e.originalUrl);
+
+type Frame = {
+  src: string;
+  /** Width / height, for players whose shape is fixed (9:16 for vertical video). */
+  aspect?: number;
+  /** First height for frames that size to their content. */
+  height?: number;
+  maxWidth?: number;
+};
+
+/**
+ * Each platform's official embed frame, or null when the link cannot be shown
+ * here. X, Facebook, Instagram and YouTube are drawn by their own components.
+ */
+function frameFor(e: EmbedMeta): Frame | null {
   const raw = e.embedId ?? "";
   const id = encodeURIComponent(raw);
   const numeric = /^\d+$/.test(raw);
   switch (e.platform) {
-    case "instagram":
-      return raw ? { src: `https://www.instagram.com/p/${id}/embed/captioned/`, height: 620, maxWidth: 480 } : null;
     case "tiktok":
-      return numeric ? { src: `https://www.tiktok.com/embed/v2/${id}`, height: 740, maxWidth: 340 } : null;
+      if (!numeric) return null;
+      // A photo post has no video player; TikTok's card embed shows it.
+      if (/\/photo\//.test(e.originalUrl)) return { src: `https://www.tiktok.com/embed/v2/${id}`, height: 740, maxWidth: 340 };
+      return { src: `https://www.tiktok.com/player/v1/${id}?description=1&music_info=1&rel=0`, aspect: 9 / 16, maxWidth: 340 };
     case "linkedin": {
       const urn = /^(share|ugcPost):\d+$/.test(raw) ? raw : numeric ? `activity:${raw}` : null;
-      return urn ? { src: `https://www.linkedin.com/embed/feed/update/urn:li:${urn}`, height: 560, maxWidth: 520 } : null;
-    }
-    case "facebook": {
-      const video = isVideoLink(e);
-      return {
-        src: `https://www.facebook.com/plugins/${video ? "video" : "post"}.php?href=${encodeURIComponent(e.originalUrl)}&width=500&show_text=true`,
-        height: video ? 480 : 600,
-        maxWidth: 500,
-      };
+      // LinkedIn's frame never reports its height; a long post scrolls inside it.
+      return urn ? { src: `https://www.linkedin.com/embed/feed/update/urn:li:${urn}`, height: 640, maxWidth: 550 } : null;
     }
     case "threads": {
       const path = pathOf(e.originalUrl).match(/^\/@[\w.]+\/post\/[\w-]+/)?.[0];
-      if (path) return { src: `https://www.threads.net${path}/embed`, height: 560, maxWidth: 500 };
-      return raw ? { src: `https://www.threads.net/t/${id}/embed`, height: 560, maxWidth: 500 } : null;
+      if (path) return { src: `https://www.threads.net${path}/embed`, height: 560, maxWidth: 550 };
+      return raw ? { src: `https://www.threads.net/t/${id}/embed`, height: 560, maxWidth: 550 } : null;
     }
     case "reddit": {
       const path = pathOf(e.originalUrl).match(/^\/(?:r|user|u)\/[\w-]+\/comments\/\w+(?:\/[^/?#]*)?/)?.[0];
@@ -132,12 +195,54 @@ function frameFor(e: EmbedMeta): { src: string; height: number; maxWidth?: numbe
         : null;
     }
     case "pinterest":
-      return numeric ? { src: `https://assets.pinterest.com/ext/embed.html?id=${id}`, height: 560, maxWidth: 345 } : null;
+      return numeric ? { src: `https://assets.pinterest.com/ext/embed.html?id=${id}`, height: 600, maxWidth: 345 } : null;
     default:
       return null;
   }
 }
 
+/**
+ * The height a platform's frame asks for. Instagram and Threads send
+ * {type:"MEASURE",details:{height}}, Reddit {type:"resize.embed",data:height};
+ * some send a bare {height}. Anything else is ignored.
+ */
+function heightFromMessage(data: unknown): number | null {
+  let d = data;
+  if (typeof d === "string") {
+    if (!d.startsWith("{")) return null;
+    try {
+      d = JSON.parse(d);
+    } catch {
+      return null;
+    }
+  }
+  if (!d || typeof d !== "object") return null;
+  const o = d as { type?: unknown; height?: unknown; data?: unknown; details?: { height?: unknown } };
+  const candidates = [
+    o.details?.height,
+    o.height,
+    o.type === "resize.embed" ? o.data : undefined,
+    typeof o.data === "object" && o.data ? (o.data as { height?: unknown }).height : undefined,
+  ];
+  for (const c of candidates) {
+    const n = Number(c);
+    if (Number.isFinite(n) && n >= 80 && n <= 6000) return Math.ceil(n);
+  }
+  return null;
+}
+
+/** Wait until `find` returns an element, for up to `ms`. */
+function waitFor<T>(find: () => T | null, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const tick = () => {
+      const hit = find();
+      if (hit || Date.now() - started > ms) return resolve(hit);
+      setTimeout(tick, 150);
+    };
+    tick();
+  });
+}
 
 /**
  * True once the element is within `margin` of the screen, then stays true.
@@ -204,7 +309,7 @@ function PreviewCard({ embed, look, onOpen, note }: { embed: EmbedMeta; look: Lo
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setThumbFailed(true)}
-            className="absolute inset-0 h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-contain"
           />
           {onOpen ? (
             <button
@@ -266,23 +371,48 @@ function Loading({ look }: { look: Look }) {
   );
 }
 
-function FramedEmbed({ embed, look, src, height, maxWidth }: { embed: EmbedMeta; look: Look; src: string; height: number; maxWidth?: number }) {
-  const [state, setState] = useState<"loading" | "ready" | "refused">("loading");
+
+type EmbedState = "loading" | "ready" | "refused";
+
+/**
+ * A fixed-shape frame: `aspect` (width / height) for players whose shape is
+ * known, else `height` as a first guess that the frame may correct by
+ * posting its real height. Falls back to a card when it never loads.
+ */
+function FramedEmbed({ embed, look, frame }: { embed: EmbedMeta; look: Look; frame: Frame }) {
+  const [state, setState] = useState<EmbedState>("loading");
+  const [height, setHeight] = useState(frame.height ?? 0);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setState((s) => (s === "loading" ? "refused" : s)), EMBED_TIMEOUT_MS);
     return () => clearTimeout(t);
   }, []);
 
+  useEffect(() => {
+    if (frame.aspect) return;
+    const onMessage = (e: MessageEvent) => {
+      if (!iframeRef.current || e.source !== iframeRef.current.contentWindow) return;
+      const h = heightFromMessage(e.data);
+      if (h) setHeight(h);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [frame.aspect]);
+
   if (state === "refused") return <Refused embed={embed} look={look} />;
+  const size = frame.aspect ? { aspectRatio: String(frame.aspect) } : { height };
   return (
-    <div className="relative mx-auto w-full overflow-hidden rounded-2xl border border-line bg-subtle" style={{ height, maxWidth }}>
+    <div className="relative mx-auto w-full overflow-hidden rounded-2xl border border-line bg-subtle" style={{ ...size, maxWidth: frame.maxWidth }}>
       {state === "loading" ? <Loading look={look} /> : null}
       <iframe
-        src={src}
+        ref={iframeRef}
+        src={frame.src}
         title={embed.title || `Post on ${look.name}`}
         onLoad={() => setState("ready")}
-        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+        loading="lazy"
+        scrolling={frame.aspect ? "no" : undefined}
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"
         allowFullScreen
         className={`absolute inset-0 h-full w-full border-0 transition-opacity duration-300 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
       />
@@ -292,6 +422,7 @@ function FramedEmbed({ embed, look, src, height, maxWidth }: { embed: EmbedMeta;
 
 function YoutubeEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
   const id = embed.embedId!;
+  const short = isYoutubeShort(embed);
   const [playing, setPlaying] = useState(false);
   // Near the screen: show the real player (without autoplay); a tap still plays at once.
   const [nearRef, near] = useNearViewport<HTMLDivElement>();
@@ -300,14 +431,14 @@ function YoutubeEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
   const title = embed.title || "YouTube video";
 
   return (
-    <div className="not-prose overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
-      <div ref={nearRef} className="relative aspect-video w-full bg-black">
+    <div className={`not-prose mx-auto overflow-hidden rounded-2xl border border-line bg-surface shadow-sm ${short ? "max-w-[340px]" : ""}`}>
+      <div ref={nearRef} className={`relative w-full bg-black ${short ? "aspect-[9/16]" : "aspect-video"}`}>
         {playing || near ? (
           <iframe
             className="absolute inset-0 h-full w-full"
             src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=${playing ? 1 : 0}&rel=0&modestbranding=1&playsinline=1`}
             title={title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
           />
         ) : (
@@ -323,7 +454,7 @@ function YoutubeEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
                   if (!src.includes("i.ytimg.com")) setSrc(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
                   else setThumbFailed(true);
                 }}
-                className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/yt:scale-[1.02]"
+                className={`absolute inset-0 h-full w-full ${short ? "object-contain" : "object-cover"}`}
               />
             ) : (
               <span className="absolute inset-0 bg-gradient-to-br from-red-900/70 via-black to-primary-80" />
@@ -343,7 +474,7 @@ function YoutubeEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-[0.85rem]">
         <Badge look={look} size={24} />
         <span className="text-soft">
-          {embed.authorName ? <span className="font-semibold text-muted">{embed.authorName}</span> : "Video"} on YouTube
+          {embed.authorName ? <span className="font-semibold text-muted">{embed.authorName}</span> : short ? "Short" : "Video"} on YouTube
         </span>
         <span className="ml-auto">
           <OpenOriginal embed={embed} look={look} />
@@ -354,60 +485,143 @@ function YoutubeEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
   );
 }
 
-type Twttr = {
-  widgets?: { createTweet?: (id: string, el: HTMLElement, opts: Record<string, unknown>) => Promise<HTMLElement | undefined> };
-};
-
-function XEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
+/**
+ * Shared shell for the embeds a platform script draws and sizes itself
+ * (X, Facebook, Instagram): `mount` fills the box and resolves to whether
+ * the post appeared. The box keeps a placeholder height only until then.
+ */
+function ScriptEmbed({
+  embed,
+  look,
+  mount,
+  minHeight,
+}: {
+  embed: EmbedMeta;
+  look: Look;
+  minHeight: number;
+  mount: (box: HTMLDivElement, isCancelled: () => boolean) => Promise<boolean>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<"loading" | "ready" | "refused">("loading");
+  const [state, setState] = useState<EmbedState>("loading");
 
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(() => {
       if (!cancelled) setState((s) => (s === "loading" ? "refused" : s));
     }, EMBED_TIMEOUT_MS);
-    loadScript("https://platform.twitter.com/widgets.js", "twitter-widgets").then(() => {
-      if (cancelled || !ref.current) return;
-      const tw = (window as unknown as { twttr?: Twttr }).twttr;
-      if (!tw?.widgets?.createTweet) {
-        setState("refused");
-        return;
-      }
-      ref.current.innerHTML = "";
-      tw.widgets
-        .createTweet(embed.embedId!, ref.current, { theme: isDark() ? "dark" : "light", dnt: true, conversation: "none", align: "center" })
-        .then((el) => {
-          if (!cancelled) setState(el ? "ready" : "refused");
+    const box = ref.current;
+    if (box) {
+      mount(box, () => cancelled)
+        .then((ok) => {
+          if (!cancelled) setState((s) => (s === "refused" ? s : ok ? "ready" : "refused"));
         })
         .catch(() => {
           if (!cancelled) setState("refused");
         });
-    });
+    }
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [embed.embedId]);
+    // The post's address is what the embed shows; `mount` is rebuilt each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embed.originalUrl, embed.embedId]);
 
   if (state === "refused") return <Refused embed={embed} look={look} />;
   return (
-    <div className="relative min-h-[220px] w-full">
+    <div className="relative w-full" style={state === "loading" ? { minHeight } : undefined}>
       {state === "loading" ? (
         <span className="absolute inset-0 rounded-2xl border border-line bg-subtle">
           <Loading look={look} />
         </span>
       ) : null}
-      <div ref={ref} className={`[&_.twitter-tweet]:!mx-auto [&_.twitter-tweet]:!my-0 ${state === "ready" ? "" : "opacity-0"}`} />
+      <div ref={ref} className={`flex w-full justify-[safe_center] overflow-x-auto [&_.twitter-tweet]:!my-0 ${state === "ready" ? "" : "opacity-0"}`} />
     </div>
   );
+}
+
+function mountTweet(embed: EmbedMeta) {
+  return async (box: HTMLDivElement, isCancelled: () => boolean) => {
+    await loadScript("https://platform.twitter.com/widgets.js", "twitter-widgets", () => !!globals().twttr?.widgets?.createTweet);
+    const tw = globals().twttr;
+    if (isCancelled() || !tw?.widgets?.createTweet) return false;
+    box.innerHTML = "";
+    // X's own width: up to 550px, centred, the height set by the widget.
+    const el = await tw.widgets.createTweet(embed.embedId!, box, {
+      theme: isDark() ? "dark" : "light",
+      dnt: true,
+      conversation: "none",
+      align: "center",
+      width: 550,
+    });
+    return !!el;
+  };
+}
+
+function mountFacebook(embed: EmbedMeta) {
+  return async (box: HTMLDivElement, isCancelled: () => boolean) => {
+    const xfbml = (await loadFacebookSdk())?.XFBML;
+    if (isCancelled() || !xfbml) return false;
+    const video = isVideoLink(embed);
+    // The plugin takes a pixel width and sets its own height from the post
+    // (a reel comes out tall, a landscape video wide): nothing is cut.
+    const room = Math.floor(box.parentElement?.clientWidth || box.clientWidth || 500);
+    const most = video && isFacebookVertical(embed) ? 400 : 500;
+    const width = Math.max(video ? 220 : 280, Math.min(most, room));
+    const node = document.createElement("div");
+    node.className = video ? "fb-video" : "fb-post";
+    node.setAttribute("data-href", embed.originalUrl);
+    node.setAttribute("data-width", String(width));
+    node.setAttribute("data-show-text", "true");
+    if (video) node.setAttribute("data-allowfullscreen", "true");
+    box.innerHTML = "";
+    box.appendChild(node);
+    await new Promise<void>((resolve) => xfbml.parse(box, () => resolve()));
+    // A private or removed post renders as an empty frame.
+    const frame = await waitFor(() => {
+      const f = box.querySelector("iframe");
+      return f && f.offsetHeight > 40 ? f : null;
+    }, 6000);
+    return !!frame;
+  };
+}
+
+function mountInstagram(embed: EmbedMeta) {
+  return async (box: HTMLDivElement, isCancelled: () => boolean) => {
+    const permalink = `https://www.instagram.com/p/${encodeURIComponent(embed.embedId ?? "")}/`;
+    const quote = document.createElement("blockquote");
+    quote.className = "instagram-media";
+    quote.setAttribute("data-instgrm-permalink", permalink);
+    quote.setAttribute("data-instgrm-captioned", "");
+    quote.setAttribute("data-instgrm-version", "14");
+    quote.style.cssText = "background:#fff;border:0;border-radius:12px;margin:0 auto;max-width:540px;min-width:280px;width:100%;padding:0;";
+    const link = document.createElement("a");
+    link.href = permalink;
+    quote.appendChild(link);
+    box.innerHTML = "";
+    box.appendChild(quote);
+    await loadScript("https://www.instagram.com/embed.js", "instagram-embed", () => !!globals().instgrm?.Embeds);
+    const ig = globals().instgrm;
+    if (isCancelled() || !ig?.Embeds) return false;
+    // embed.js only scans the page when it first loads; later posts need this.
+    ig.Embeds.process();
+    const frame = await waitFor(() => box.querySelector("iframe"), 8000);
+    if (!frame) return false;
+    await new Promise<void>((resolve) => {
+      frame.addEventListener("load", () => resolve(), { once: true });
+      setTimeout(resolve, 8000);
+    });
+    return true;
+  };
 }
 
 export function SocialEmbed({ embed }: { embed: EmbedMeta }) {
   const look = PLATFORMS[embed.platform] ?? FALLBACK_LOOK;
   const [open, setOpen] = useState(false);
   const [nearRef, near] = useNearViewport<HTMLElement>();
-  useEffect(() => { if (near) setOpen(true); }, [near]);
+  useEffect(() => {
+    if (near) setOpen(true);
+  }, [near]);
 
   if (embed.platform === "youtube" && embed.embedId) {
     return (
@@ -418,7 +632,16 @@ export function SocialEmbed({ embed }: { embed: EmbedMeta }) {
   }
 
   const frame = frameFor(embed);
-  const canOpen = embed.platform === "twitter" ? /^\d+$/.test(embed.embedId ?? "") : !!frame && !!embed.embedId;
+  const scripted =
+    embed.platform === "twitter"
+      ? /^\d+$/.test(embed.embedId ?? "") ? mountTweet(embed) : null
+      : embed.platform === "facebook"
+        ? embed.originalUrl ? mountFacebook(embed) : null
+        : embed.platform === "instagram"
+          ? embed.embedId ? mountInstagram(embed) : null
+          : null;
+  const minHeight = embed.platform === "twitter" ? 220 : isVideoLink(embed) ? 420 : 480;
+  const canOpen = !!scripted || (!!frame && !!embed.embedId);
 
   return (
     <figure ref={nearRef} className="not-prose my-9" data-embed-platform={embed.platform}>
@@ -426,10 +649,10 @@ export function SocialEmbed({ embed }: { embed: EmbedMeta }) {
         <PreviewCard embed={embed} look={look} onOpen={canOpen ? () => setOpen(true) : undefined} />
       ) : (
         <>
-          {embed.platform === "twitter" ? (
-            <XEmbed embed={embed} look={look} />
+          {scripted ? (
+            <ScriptEmbed embed={embed} look={look} mount={scripted} minHeight={minHeight} />
           ) : frame ? (
-            <FramedEmbed embed={embed} look={look} src={frame.src} height={frame.height} maxWidth={frame.maxWidth} />
+            <FramedEmbed embed={embed} look={look} frame={frame} />
           ) : null}
           <div className="mt-2 text-center">
             <OpenOriginal embed={embed} look={look} />
