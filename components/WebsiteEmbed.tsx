@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { LinkEmbedMeta } from "@/lib/types";
 import { APP_URL, SITE_URL } from "@/lib/site";
 import { ExternalIcon, GlobeIcon, SpinnerIcon } from "./icons";
+import { LogoMark } from "./Logo";
 
 /**
  * A web page embedded in an article (2026-12-15), the counterpart of the
@@ -69,6 +70,15 @@ function Card({ meta, url }: { meta: LinkEmbedMeta | undefined; url: string }) {
   );
 }
 
+/** "/earn/feeds" → "Earn › Feeds"; ids are skipped. For links with no saved title. */
+function pageName(href: string): string {
+  let path = href;
+  try { path = new URL(href, "https://x.invalid").pathname; } catch { /* keep as is */ }
+  const words = path.split("/").filter((s) => s && !/^[0-9a-f]{12,}$/i.test(s) && !/^\d+$/.test(s))
+    .map((s) => decodeURIComponent(s).replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase()));
+  return words.length ? words.join(" › ") : "Chaindustry";
+}
+
 function InternalCard({ meta }: { meta: LinkEmbedMeta }) {
   const internal = meta.internal!;
   const onBlog = internal.site === "blog" && internal.href.startsWith(SITE_URL);
@@ -79,11 +89,12 @@ function InternalCard({ meta }: { meta: LinkEmbedMeta }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={meta.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
       ) : (
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-subtle text-[0.7rem] font-bold text-muted">CDS</span>
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-subtle"><LogoMark className="h-7 w-auto" /></span>
       )}
       <span className="min-w-0 flex-1">
         <span className="block text-[0.7rem] font-bold uppercase tracking-wider text-soft">{internal.kicker || "Chaindustry"}</span>
-        <span className="mt-0.5 block line-clamp-2 font-semibold leading-snug text-ink">{meta.title || hostOf(href)}</span>
+        <span className="mt-0.5 block line-clamp-2 font-semibold leading-snug text-ink">{meta.title || pageName(internal.href)}</span>
+        {!meta.title && !meta.description && <span className="mt-0.5 block truncate text-[0.85rem] text-soft">{hostOf(href)}</span>}
         {meta.description && <span className="mt-0.5 block line-clamp-2 text-[0.9rem] text-muted">{meta.description}</span>}
         {internal.facts?.length ? (
           <span className="mt-1.5 flex flex-wrap gap-1">
