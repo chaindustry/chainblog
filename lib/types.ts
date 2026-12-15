@@ -86,10 +86,31 @@ export type PostSeo = {
 
 export type PostLink = { title: string; slug: string };
 
+/**
+ * A website embed (<figure data-embed="link">), read by the API when the
+ * post was saved. "internal" is a Chaindustry item drawn as a native card.
+ */
+export type LinkEmbedMeta = {
+  url: string;
+  kind: "web" | "internal" | "social";
+  finalUrl: string;
+  title: string;
+  description: string;
+  image: string | null;
+  siteName: string;
+  favicon: string | null;
+  frameable: boolean;
+  platform?: string;
+  internal?: { type: string; id?: string; href: string; site: string; kicker?: string; facts?: string[] };
+  unreachable?: boolean;
+};
+
 export type PostFull = Omit<PostCard, "author"> & {
   contentHtml: string;
   headings: Heading[];
   embeds: EmbedMeta[];
+  /** Absent on posts saved before website embeds existed. */
+  linkEmbeds?: LinkEmbedMeta[];
   faq: FaqItem[];
   wordCount: number;
   seo: PostSeo;

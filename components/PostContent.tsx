@@ -4,13 +4,15 @@ import { Fragment, type ReactNode } from "react";
 import { Element, domToReact, htmlToDOM, type DOMNode, type HTMLReactParserOptions } from "html-react-parser";
 import { isOptimizable } from "@/lib/images";
 import { SITE_URL } from "@/lib/site";
-import type { EmbedMeta } from "@/lib/types";
+import type { EmbedMeta, LinkEmbedMeta } from "@/lib/types";
 import { AdSlot } from "./AdSlot";
 import { EmbedLink, SocialEmbed } from "./SocialEmbed";
+import { WebsiteEmbed } from "./WebsiteEmbed";
 
 /**
  * Renders a post's sanitized `contentHtml` on the server:
  * - `<figure data-embed="social" data-url>` → <SocialEmbed> with the resolved metadata
+ * - `<figure data-embed="link" data-url>` → <WebsiteEmbed>: the live page, a preview card or a Chaindustry card
  * - images → next/image when the size is known and the host is allowed, else lazy <img>
  * - tables → wrapped for horizontal scrolling on small screens
  * - internal links → next/link; heading ids are kept for the table of contents
@@ -33,10 +35,12 @@ function internalPath(href: string): string | null {
 export function PostContent({
   html,
   embeds,
+  linkEmbeds = [],
   ad,
 }: {
   html: string;
   embeds: EmbedMeta[];
+  linkEmbeds?: LinkEmbedMeta[];
   ad?: { clientId: string; slot: string };
 }) {
   const options: HTMLReactParserOptions = {
@@ -49,6 +53,13 @@ export function PostContent({
         const meta = url ? findEmbed(embeds, url) : undefined;
         if (meta) return <SocialEmbed embed={meta} />;
         return url ? <EmbedLink url={url} /> : <Fragment />;
+      }
+
+      if (name === "figure" && attribs["data-embed"] === "link") {
+        const url = attribs["data-url"] || "";
+        if (!url) return <Fragment />;
+        const meta = linkEmbeds.find((e) => normalise(e.url) === normalise(url));
+        return <WebsiteEmbed url={url} meta={meta} />;
       }
 
       if (name === "img") {

@@ -151,11 +151,32 @@ function loadFacebookSdk(): Promise<FacebookSdk | undefined> {
 const isVideoLink = (e: EmbedMeta) =>
   e.kind ? e.kind === "video" : /\/videos\/|\/reel\/|\/watch|fb\.watch|\/share\/[vr]\//.test(e.originalUrl);
 
-const isFacebookVertical = (e: EmbedMeta) => /\/reel\/|\/share\/r\//.test(e.originalUrl);
+// Reels are 9:16. A /share/r/ link is a reel; the server follows share
+// links to the reel's own address, which this also recognises.
+const isFacebookVertical = (e: EmbedMeta) => /\/reels?\/|\/share\/r\//.test(e.originalUrl);
+
+/**
+ * The LinkedIn post a path names, typed the way LinkedIn's embed frame needs
+ * it: "share:<id>" or "ugcPost:<id>", a bare number for an activity. A
+ * /posts/<slug>-share-<id> link names a share; sending that number as an
+ * activity makes LinkedIn answer "Page not found".
+ */
+function linkedinUrnFromPath(pathname: string): string | null {
+  let path = pathname;
+  try { path = decodeURIComponent(pathname); } catch { /* keep as given */ }
+  const m = path.match(/urn:li:(activity|share|ugcPost):(\d+)/) || path.match(/^\/posts\/[^/]*?(activity|share|ugcPost)-(\d+)/);
+  return m ? (m[1] === "activity" ? m[2] : `${m[1]}:${m[2]}`) : null;
+}
 const isYoutubeShort = (e: EmbedMeta) => /\/shorts\//.test(e.originalUrl);
 
 type Frame = {
   src: string;
+  /**
+   * For players drawn at a pixel width (Facebook's): the address for the
+   * box's real width. A player asked for 360px inside a 310px box on a
+   * phone is laid out at 360 and cut off on the right.
+   */
+  sized?: (width: number) => string;
   /** Width / height, for players whose shape is fixed (9:16 for vertical video). */
   aspect?: number;
   /** First height for frames that size to their content. */
@@ -186,7 +207,10 @@ function frameFor(e: EmbedMeta): Frame | null {
       if (!e.originalUrl || !isVideoLink(e)) return null;
       const tall = isFacebookVertical(e);
       const w = tall ? 360 : 560;
-      return { src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(e.originalUrl)}&width=${w}&show_text=false`, aspect: tall ? 9 / 16 : 16 / 9, maxWidth: w };
+      const aspect = tall ? 9 / 16 : 16 / 9;
+      const sized = (width: number) =>
+        `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(e.originalUrl)}&width=${width}&height=${Math.round(width / aspect)}&show_text=false`;
+      return { src: sized(w), sized, aspect, maxWidth: w };
     }
     case "tiktok":
       if (!numeric) return null;
@@ -194,7 +218,10 @@ function frameFor(e: EmbedMeta): Frame | null {
       if (/\/photo\//.test(e.originalUrl)) return { src: `https://www.tiktok.com/embed/v2/${id}`, height: 740, maxWidth: 340 };
       return { src: `https://www.tiktok.com/player/v1/${id}?description=1&music_info=1&rel=0`, aspect: 9 / 16, maxWidth: 340 };
     case "linkedin": {
-      const urn = /^(share|ugcPost):\d+$/.test(raw) ? raw : numeric ? `activity:${raw}` : null;
+      // The link itself says whether it names a share or an activity; posts
+      // saved before that was kept carry a share's number as a bare id.
+      const typed = linkedinUrnFromPath(pathOf(e.originalUrl)) ?? raw;
+      const urn = /^(share|ugcPost):\d+$/.test(typed) ? typed : /^\d+$/.test(typed) ? `activity:${typed}` : null;
       // LinkedIn's frame never reports its height; a long post scrolls inside it.
       return urn ? { src: `https://www.linkedin.com/embed/feed/update/urn:li:${urn}`, height: 640, maxWidth: 550 } : null;
     }
@@ -398,6 +425,24 @@ function FramedEmbed({ embed, look, frame }: { embed: EmbedMeta; look: Look; fra
   const [state, setState] = useState<EmbedState>("loading");
   const [height, setHeight] = useState(frame.height ?? 0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // Pixel-width players get the box's own width, measured, and are drawn
+  // again only when it changes by more than a little.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!frame.sized || !box) return;
+    const measure = () => {
+      const w = Math.floor(box.clientWidth);
+      if (w > 0) setWidth((prev) => (Math.abs(prev - w) > 24 ? w : prev));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [frame.sized]);
+  const src = frame.sized ? (width ? frame.sized(width) : null) : frame.src;
 
   useEffect(() => {
     const t = setTimeout(() => setState((s) => (s === "loading" ? "refused" : s)), EMBED_TIMEOUT_MS);
@@ -418,11 +463,12 @@ function FramedEmbed({ embed, look, frame }: { embed: EmbedMeta; look: Look; fra
   if (state === "refused") return <Refused embed={embed} look={look} />;
   const size = frame.aspect ? { aspectRatio: String(frame.aspect) } : { height };
   return (
-    <div className="relative mx-auto w-full overflow-hidden rounded-2xl border border-line bg-subtle" style={{ ...size, maxWidth: frame.maxWidth }}>
+    <div ref={boxRef} className="relative mx-auto w-full overflow-hidden rounded-2xl border border-line bg-subtle" style={{ ...size, maxWidth: frame.maxWidth }}>
       {state === "loading" ? <Loading look={look} /> : null}
-      <iframe
+      {src ? <iframe
+        key={src}
         ref={iframeRef}
-        src={frame.src}
+        src={src}
         title={embed.title || `Post on ${look.name}`}
         onLoad={() => setState("ready")}
         loading="lazy"
@@ -430,7 +476,7 @@ function FramedEmbed({ embed, look, frame }: { embed: EmbedMeta; look: Look; fra
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"
         allowFullScreen
         className={`absolute inset-0 h-full w-full border-0 transition-opacity duration-300 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
-      />
+      /> : null}
     </div>
   );
 }

@@ -197,6 +197,7 @@ export default async function PostPage({ params }: Props) {
               <PostContent
                 html={post.contentHtml}
                 embeds={post.embeds ?? []}
+                linkEmbeds={post.linkEmbeds ?? []}
                 ad={ads?.slots.inArticle ? { clientId: ads.clientId, slot: ads.slots.inArticle } : undefined}
               />
               <FaqList faq={post.faq ?? []} />
