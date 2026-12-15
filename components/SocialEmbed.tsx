@@ -178,6 +178,16 @@ function frameFor(e: EmbedMeta): Frame | null {
     // frame posts its real height (MEASURE), which FramedEmbed applies.
     case "instagram":
       return raw ? { src: `https://www.instagram.com/p/${id}/embed/captioned/`, height: 620, maxWidth: 540 } : null;
+    // Facebook videos and reels: Facebook's own player frame at the video's
+    // shape, without the SDK. The SDK draws one video and then ignores the
+    // next box on the same page (seen on the live feed), while the player
+    // frame always shows. The post's own words are already above it.
+    case "facebook": {
+      if (!e.originalUrl || !isVideoLink(e)) return null;
+      const tall = isFacebookVertical(e);
+      const w = tall ? 360 : 560;
+      return { src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(e.originalUrl)}&width=${w}&show_text=false`, aspect: tall ? 9 / 16 : 16 / 9, maxWidth: w };
+    }
     case "tiktok":
       if (!numeric) return null;
       // A photo post has no video player; TikTok's card embed shows it.
@@ -600,7 +610,19 @@ function mountFacebook(embed: EmbedMeta) {
       if (!box.querySelector("iframe")) xfbml.parse(box);
       frame = await waitFor(drawn, 3500);
     }
-    return !!frame;
+    if (frame) return true;
+    if (isCancelled()) return false;
+    // The SDK would not draw it: Facebook's plain post frame instead.
+    const plain = document.createElement("iframe");
+    plain.src = `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(embed.originalUrl)}&width=${width}&show_text=true`;
+    plain.width = String(width);
+    plain.height = "600";
+    plain.title = "Post on Facebook";
+    plain.style.border = "0";
+    plain.setAttribute("allow", "encrypted-media; picture-in-picture; web-share");
+    box.innerHTML = "";
+    box.appendChild(plain);
+    return true;
   };
 }
 
@@ -625,7 +647,7 @@ export function SocialEmbed({ embed }: { embed: EmbedMeta }) {
     embed.platform === "twitter"
       ? /^\d+$/.test(embed.embedId ?? "") ? mountTweet(embed) : null
       : embed.platform === "facebook"
-        ? embed.originalUrl ? mountFacebook(embed) : null
+        ? (embed.originalUrl && !isVideoLink(embed) ? mountFacebook(embed) : null)
         : null;
   const minHeight = embed.platform === "twitter" ? 220 : isVideoLink(embed) ? 420 : 480;
   const canOpen = !!scripted || (!!frame && !!embed.embedId);
