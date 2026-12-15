@@ -119,11 +119,10 @@ function loadScript(src: string, id: string, ready: () => boolean): Promise<void
 }
 
 type FacebookSdk = { init?: (o: Record<string, unknown>) => void; XFBML?: { parse: (el?: Element, cb?: () => void) => void } };
-type InstagramSdk = { Embeds?: { process: () => void } };
 type Twttr = {
   widgets?: { createTweet?: (id: string, el: HTMLElement, opts: Record<string, unknown>) => Promise<HTMLElement | undefined> };
 };
-type EmbedGlobals = { FB?: FacebookSdk; instgrm?: InstagramSdk; twttr?: Twttr };
+type EmbedGlobals = { FB?: FacebookSdk; twttr?: Twttr };
 const globals = () => window as unknown as EmbedGlobals;
 
 let facebookReady: Promise<FacebookSdk | undefined> | null = null;
@@ -166,13 +165,19 @@ type Frame = {
 
 /**
  * Each platform's official embed frame, or null when the link cannot be shown
- * here. X, Facebook, Instagram and YouTube are drawn by their own components.
+ * here. X, Facebook and YouTube are drawn by their own components.
  */
 function frameFor(e: EmbedMeta): Frame | null {
   const raw = e.embedId ?? "";
   const id = encodeURIComponent(raw);
   const numeric = /^\d+$/.test(raw);
   switch (e.platform) {
+    // Instagram's own frame, not embed.js: embed.js runs on Facebook's module
+    // loader and never starts when the Facebook SDK is already on the page,
+    // so one Facebook post above an Instagram post used to break it. The
+    // frame posts its real height (MEASURE), which FramedEmbed applies.
+    case "instagram":
+      return raw ? { src: `https://www.instagram.com/p/${id}/embed/captioned/`, height: 620, maxWidth: 540 } : null;
     case "tiktok":
       if (!numeric) return null;
       // A photo post has no video player; TikTok's card embed shows it.
@@ -487,7 +492,7 @@ function YoutubeEmbed({ embed, look }: { embed: EmbedMeta; look: Look }) {
 
 /**
  * Shared shell for the embeds a platform script draws and sizes itself
- * (X, Facebook, Instagram): `mount` fills the box and resolves to whether
+ * (X and Facebook): `mount` fills the box and resolves to whether
  * the post appeared. The box keeps a placeholder height only until then.
  */
 function ScriptEmbed({
@@ -535,7 +540,7 @@ function ScriptEmbed({
           <Loading look={look} />
         </span>
       ) : null}
-      <div ref={ref} className={`flex w-full justify-[safe_center] overflow-x-auto [&_.twitter-tweet]:!my-0 ${state === "ready" ? "" : "opacity-0"}`} />
+      <div ref={ref} className={`flex w-full justify-center overflow-x-auto [&>*]:max-w-full [&_.twitter-tweet]:!my-0 ${state === "ready" ? "" : "opacity-0"}`} />
     </div>
   );
 }
@@ -566,7 +571,7 @@ function mountFacebook(embed: EmbedMeta) {
     // The plugin takes a pixel width and sets its own height from the post
     // (a reel comes out tall, a landscape video wide): nothing is cut.
     const room = Math.floor(box.parentElement?.clientWidth || box.clientWidth || 500);
-    const most = video && isFacebookVertical(embed) ? 400 : 500;
+    const most = video && isFacebookVertical(embed) ? 360 : 500;
     const width = Math.max(video ? 220 : 280, Math.min(most, room));
     const node = document.createElement("div");
     node.className = video ? "fb-video" : "fb-post";
@@ -576,42 +581,18 @@ function mountFacebook(embed: EmbedMeta) {
     if (video) node.setAttribute("data-allowfullscreen", "true");
     box.innerHTML = "";
     box.appendChild(node);
-    await new Promise<void>((resolve) => xfbml.parse(box, () => resolve()));
+    // parse's callback does not always fire for a second box on the page;
+    // the frame appearing is the real signal, so only wait a moment on it.
+    await Promise.race([
+      new Promise<void>((resolve) => xfbml.parse(box, () => resolve())),
+      new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+    ]);
     // A private or removed post renders as an empty frame.
     const frame = await waitFor(() => {
       const f = box.querySelector("iframe");
       return f && f.offsetHeight > 40 ? f : null;
     }, 6000);
     return !!frame;
-  };
-}
-
-function mountInstagram(embed: EmbedMeta) {
-  return async (box: HTMLDivElement, isCancelled: () => boolean) => {
-    const permalink = `https://www.instagram.com/p/${encodeURIComponent(embed.embedId ?? "")}/`;
-    const quote = document.createElement("blockquote");
-    quote.className = "instagram-media";
-    quote.setAttribute("data-instgrm-permalink", permalink);
-    quote.setAttribute("data-instgrm-captioned", "");
-    quote.setAttribute("data-instgrm-version", "14");
-    quote.style.cssText = "background:#fff;border:0;border-radius:12px;margin:0 auto;max-width:540px;min-width:280px;width:100%;padding:0;";
-    const link = document.createElement("a");
-    link.href = permalink;
-    quote.appendChild(link);
-    box.innerHTML = "";
-    box.appendChild(quote);
-    await loadScript("https://www.instagram.com/embed.js", "instagram-embed", () => !!globals().instgrm?.Embeds);
-    const ig = globals().instgrm;
-    if (isCancelled() || !ig?.Embeds) return false;
-    // embed.js only scans the page when it first loads; later posts need this.
-    ig.Embeds.process();
-    const frame = await waitFor(() => box.querySelector("iframe"), 8000);
-    if (!frame) return false;
-    await new Promise<void>((resolve) => {
-      frame.addEventListener("load", () => resolve(), { once: true });
-      setTimeout(resolve, 8000);
-    });
-    return true;
   };
 }
 
@@ -637,9 +618,7 @@ export function SocialEmbed({ embed }: { embed: EmbedMeta }) {
       ? /^\d+$/.test(embed.embedId ?? "") ? mountTweet(embed) : null
       : embed.platform === "facebook"
         ? embed.originalUrl ? mountFacebook(embed) : null
-        : embed.platform === "instagram"
-          ? embed.embedId ? mountInstagram(embed) : null
-          : null;
+        : null;
   const minHeight = embed.platform === "twitter" ? 220 : isVideoLink(embed) ? 420 : 480;
   const canOpen = !!scripted || (!!frame && !!embed.embedId);
 
