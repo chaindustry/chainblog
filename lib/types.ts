@@ -57,6 +57,8 @@ export type EmbedMeta = {
   authorName?: string;
   /** Optional hint some resolvers add (Facebook): "video" | "post". */
   kind?: string;
+  /** Facebook videos: width / height read from Facebook's player when the article was saved. */
+  aspect?: number;
 };
 
 export type Heading = { id: string; text: string; level: 2 | 3 };

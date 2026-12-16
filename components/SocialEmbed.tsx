@@ -151,9 +151,14 @@ function loadFacebookSdk(): Promise<FacebookSdk | undefined> {
 const isVideoLink = (e: EmbedMeta) =>
   e.kind ? e.kind === "video" : /\/videos\/|\/reel\/|\/watch|fb\.watch|\/share\/[vr]\//.test(e.originalUrl);
 
-// Reels are 9:16. A /share/r/ link is a reel; the server follows share
-// links to the reel's own address, which this also recognises.
-const isFacebookVertical = (e: EmbedMeta) => /\/reels?\/|\/share\/r\//.test(e.originalUrl);
+// The video's shape: the one the API read from Facebook's player when the
+// article was saved (Facebook calls landscape videos reels too), else a guess
+// from the link: /reel/ and /share/r/ tall, anything else wide (2026-12-16).
+const facebookAspect = (e: EmbedMeta) =>
+  typeof e.aspect === "number" && e.aspect >= 0.3 && e.aspect <= 3.5
+    ? e.aspect
+    : /\/reels?\/|\/share\/r\//.test(e.originalUrl) ? 9 / 16 : 16 / 9;
+const isFacebookVertical = (e: EmbedMeta) => facebookAspect(e) < 1;
 
 /**
  * The LinkedIn post a path names, typed the way LinkedIn's embed frame needs
@@ -205,9 +210,8 @@ function frameFor(e: EmbedMeta): Frame | null {
     // frame always shows. The post's own words are already above it.
     case "facebook": {
       if (!e.originalUrl || !isVideoLink(e)) return null;
-      const tall = isFacebookVertical(e);
-      const w = tall ? 360 : 560;
-      const aspect = tall ? 9 / 16 : 16 / 9;
+      const aspect = facebookAspect(e);
+      const w = aspect < 1 ? 360 : 560;
       const sized = (width: number) =>
         `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(e.originalUrl)}&width=${width}&height=${Math.round(width / aspect)}&show_text=false`;
       return { src: sized(w), sized, aspect, maxWidth: w };
