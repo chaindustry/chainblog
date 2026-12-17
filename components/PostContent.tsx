@@ -8,6 +8,8 @@ import type { EmbedMeta, LinkEmbedMeta } from "@/lib/types";
 import { AdSlot } from "./AdSlot";
 import { EmbedLink, SocialEmbed } from "./SocialEmbed";
 import { WebsiteEmbed } from "./WebsiteEmbed";
+import { withAssetTags } from "./AssetTag";
+import type { AssetMap } from "@/lib/assets";
 
 /**
  * Renders a post's sanitized `contentHtml` on the server:
@@ -16,8 +18,16 @@ import { WebsiteEmbed } from "./WebsiteEmbed";
  * - images → next/image when the size is known and the host is allowed, else lazy <img>
  * - tables → wrapped for horizontal scrolling on small screens
  * - internal links → next/link; heading ids are kept for the table of contents
+ * - "$SYMBOL" asset tags in text (not inside links or code) → the asset's coin + symbol
  * - optional in-article ad after the third paragraph
  */
+
+const insideLinkOrCode = (node: DOMNode): boolean => {
+  for (let p = node.parent as Element | null; p; p = p.parent as Element | null) {
+    if (p instanceof Element && (p.name === "a" || p.name === "code" || p.name === "pre")) return true;
+  }
+  return false;
+};
 
 const normalise = (u: string) => u.trim().replace(/\/+$/, "").replace(/^http:\/\//, "https://").replace("://www.", "://");
 
@@ -37,14 +47,22 @@ export function PostContent({
   embeds,
   linkEmbeds = [],
   ad,
+  assets = {},
 }: {
   html: string;
+  assets?: AssetMap;
   embeds: EmbedMeta[];
   linkEmbeds?: LinkEmbedMeta[];
   ad?: { clientId: string; slot: string };
 }) {
   const options: HTMLReactParserOptions = {
     replace(node) {
+      if (node.type === "text") {
+        const data = (node as unknown as { data: string }).data;
+        if (!data.includes("$") || insideLinkOrCode(node)) return undefined;
+        const tagged = withAssetTags(data, assets);
+        return tagged ? <>{tagged}</> : undefined;
+      }
       if (!(node instanceof Element)) return undefined;
       const { name, attribs } = node;
 

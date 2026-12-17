@@ -19,6 +19,7 @@ import { TocDesktop, TocMobile } from "@/components/Toc";
 import { ViewTracker } from "@/components/ViewTracker";
 import { ClockIcon } from "@/components/icons";
 import { getComments, getPost, getSettings, resolveLegacy } from "@/lib/api";
+import { assetSymbolsIn, getAssets } from "@/lib/assets";
 import { formatDate, plainText, truncate, wasUpdated } from "@/lib/format";
 import { absoluteImage } from "@/lib/images";
 import { blogPostingLd, breadcrumbLd, faqLd, type Crumb } from "@/lib/jsonld";
@@ -110,6 +111,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PostPage({ params }: Props) {
   const { slug } = await params;
   const [post, settings, comments] = await Promise.all([loadPost(slug), getSettings(), getComments(slug)]);
+  const commentBodies = (list: typeof comments): string[] => list.flatMap((c) => [c.body, ...commentBodies(c.replies ?? [])]);
+  const assets = await getAssets(assetSymbolsIn(post.contentHtml, ...commentBodies(comments)));
 
   const canonical = canonicalFor(post);
   const url = absoluteUrl(postPath(post.slug));
@@ -199,6 +202,7 @@ export default async function PostPage({ params }: Props) {
                 embeds={post.embeds ?? []}
                 linkEmbeds={post.linkEmbeds ?? []}
                 ad={ads?.slots.inArticle ? { clientId: ads.clientId, slot: ads.slots.inArticle } : undefined}
+                assets={assets}
               />
               <FaqList faq={post.faq ?? []} />
             </div>
@@ -238,7 +242,7 @@ export default async function PostPage({ params }: Props) {
             </div>
 
             <div className="mt-14">
-              <Comments slug={post.slug} comments={comments} enabled={settings.comments.enabled} />
+              <Comments slug={post.slug} comments={comments} enabled={settings.comments.enabled} assets={assets} />
             </div>
           </div>
 

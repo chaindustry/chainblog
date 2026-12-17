@@ -2,12 +2,14 @@ import { formatDate } from "@/lib/format";
 import type { CommentPublic } from "@/lib/types";
 import { Avatar } from "./Avatar";
 import { CommentForm } from "./CommentForm";
+import { withAssetTags } from "./AssetTag";
+import type { AssetMap } from "@/lib/assets";
 
 function countAll(items: CommentPublic[]): number {
   return items.reduce((n, c) => n + 1 + countAll(c.replies ?? []), 0);
 }
 
-function CommentItem({ c, reply = false }: { c: CommentPublic; reply?: boolean }) {
+function CommentItem({ c, reply = false, assets }: { c: CommentPublic; reply?: boolean; assets: AssetMap }) {
   return (
     <li className={reply ? "mt-5" : "py-6"}>
       <article className="flex gap-3.5" id={`comment-${c.id}`}>
@@ -19,11 +21,11 @@ function CommentItem({ c, reply = false }: { c: CommentPublic; reply?: boolean }
               {formatDate(c.createdAt)}
             </time>
           </header>
-          <p className="mt-1.5 whitespace-pre-line break-words leading-relaxed text-muted">{c.body}</p>
+          <p className="mt-1.5 whitespace-pre-line break-words leading-relaxed text-muted">{withAssetTags(c.body, assets) ?? c.body}</p>
           {c.replies?.length ? (
             <ul className="border-l-2 border-line pl-4">
               {c.replies.map((r) => (
-                <CommentItem key={r.id} c={r} reply />
+                <CommentItem key={r.id} c={r} reply assets={assets} />
               ))}
             </ul>
           ) : null}
@@ -33,7 +35,7 @@ function CommentItem({ c, reply = false }: { c: CommentPublic; reply?: boolean }
   );
 }
 
-export function Comments({ slug, comments, enabled }: { slug: string; comments: CommentPublic[]; enabled: boolean }) {
+export function Comments({ slug, comments, enabled, assets = {} }: { slug: string; comments: CommentPublic[]; enabled: boolean; assets?: AssetMap }) {
   const total = countAll(comments);
   if (!enabled && !total) return null;
   return (
@@ -44,7 +46,7 @@ export function Comments({ slug, comments, enabled }: { slug: string; comments: 
       {total ? (
         <ul className="mt-2 divide-y divide-line">
           {comments.map((c) => (
-            <CommentItem key={c.id} c={c} />
+            <CommentItem key={c.id} c={c} assets={assets} />
           ))}
         </ul>
       ) : (
