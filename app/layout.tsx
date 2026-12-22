@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { sans } from "./fonts";
 import { Analytics } from "@/components/Analytics";
+import Backdrop from "@/components/Backdrop";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { JsonLd } from "@/components/JsonLd";
@@ -54,10 +55,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0118" },
-  ],
+  // Dark is the default theme (the Chaindustry look), whatever the OS prefers.
+  themeColor: "#0a0118",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -70,6 +69,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="flex min-h-screen flex-col">
+        <Backdrop />
         <a href="#main" className="skip-link">
           Skip to content
         </a>
