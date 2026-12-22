@@ -39,5 +39,5 @@ export function ThemeToggle() {
   );
 }
 
-/** Inline, render-blocking on purpose: applies the saved or system theme before paint (no flash). */
-export const themeScript = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;if(d)document.documentElement.classList.add("dark")}catch(e){}})();`;
+/** Inline, render-blocking on purpose: applies the saved theme before paint (no flash). Dark, the Chaindustry look, unless the reader chose light. */
+export const themeScript = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":true;if(d)document.documentElement.classList.add("dark")}catch(e){}})();`;

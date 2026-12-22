@@ -19,9 +19,10 @@
     --header-h: 64px;
     color-scheme: light;
   }
-  /* Dark mode uses the Chaindustry app / landing page background: the
-     bg-custom-gradient of chainappclient-v2.0 (#0a0118 night, #230552 purple
-     glow, #5f1635 wine glow). Panels are white glass over it, like the app. */
+  /* Dark mode (the default) uses the Chaindustry app / landing page
+     background: three blurred blobs (violet top, pink left, purple right)
+     over #0a0118, see .cdbg below and components/Backdrop.tsx. Panels are
+     white glass over it, like the app. */
   .dark {
     --c-bg: 10 1 24;
     --c-subtle: 255 255 255;
@@ -54,16 +55,6 @@
   }
   .dark body {
     background-color: transparent;
-  }
-  /* A fixed layer (not background-attachment: fixed, which iOS Safari ignores)
-     so the gradient stays put while the page scrolls, as in the app. */
-  .dark body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(135.31deg, #0a0118 -4.25%, #230552 11.64%, #0a0118 41.11%, #0a0118 58.34%, #5f1635 122.16%), #0a0118;
   }
   ::selection {
     background: rgb(var(--c-brand) / 0.22);
@@ -168,4 +159,26 @@
   .text-pretty {
     text-wrap: pretty;
   }
+}
+
+/* The app's background glow (chainappclient-v2.0 globals.css .gradient1-3),
+   painted by components/Backdrop.tsx in dark mode. A fixed layer, not
+   background-attachment: fixed, which iOS Safari ignores. */
+.cdbg { position: absolute; border-radius: 100px; transform: translate3d(0, 0, 0); }
+.cdbg-1 { width: 587px; height: 587px; top: -257px; left: -57px; background: #400896; filter: blur(128.5px); }
+.cdbg-2 { width: 307px; height: 307px; top: 304px; left: -70px; background: #de3561; filter: blur(166px); }
+.cdbg-3 { width: 273px; height: 273px; top: 162px; right: -130px; background: #6810f2; filter: blur(128.5px); }
+@-moz-document url-prefix() {
+  .cdbg-2 { height: 570px !important; filter: blur(307.1px) !important; }
+  .cdbg-3 { filter: blur(231.3px); }
+}
+@media (min-width: 1024px) {
+  .cdbg-1 { width: 1201px; height: 1201px; top: -749px; left: 120px; }
+  .cdbg-2 { width: 428px; height: 429px; top: 159px; left: -3px; }
+  .cdbg-3 { width: 449px; height: 449px; right: -34px; }
+}
+@media (min-width: 1400px) {
+  .cdbg-1 { width: 2000px; height: 2000px; top: -749px; left: 120px; }
+  .cdbg-2 { width: 600px; height: 600px; top: 159px; left: 10px; }
+  .cdbg-3 { width: 700px; height: 700px; right: -34px; }
 }
